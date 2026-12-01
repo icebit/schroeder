@@ -58,8 +58,11 @@ public:
 
 private:
     static constexpr size_t numCombFilters = 8;
+    static constexpr size_t numAllpasses = 4;
+    static constexpr float allpassGain = 0.5f;
 
     std::array<juce::dsp::DelayLine<float>, numCombFilters> delayLines;
+    std::array<juce::dsp::DelayLine<float>, numAllpasses> allpasses;
 
     juce::Random random;
     double currentSampleRate = 44100.0;
