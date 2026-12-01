@@ -65,7 +65,12 @@ bool DelayAudioProcessor::isMidiEffect() const
 
 double DelayAudioProcessor::getTailLengthSeconds() const
 {
-    return 0.0;
+    auto fb = parameters.getRawParameterValue ("feedback")->load();
+    if (fb <= 0.0f)
+        return 0.0;
+
+    auto maxDelayMs = parameters.getRawParameterValue ("size")->load() + parameters.getRawParameterValue ("spread")->load();
+    return -3.0 * maxDelayMs * 0.001 / std::log10 (fb);
 }
 
 int DelayAudioProcessor::getNumPrograms()
@@ -112,6 +117,15 @@ void DelayAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     {
         d.setMaximumDelayInSamples ((int) (0.3 * sampleRate) + 1);
         d.prepare (spec);
+    }
+
+    const std::array<float, numAllpasses> allpassMs { 12.6f, 10.0f, 7.7f, 5.1f };
+    for (size_t i = 0; i < numAllpasses; ++i)
+    {
+        auto samples = allpassMs[i] * 0.001f * (float) sampleRate;
+        allpasses[i].setMaximumDelayInSamples ((int) samples + 1);
+        allpasses[i].prepare (spec);
+        allpasses[i].setDelay (samples);
     }
 
     auto baseMs = parameters.getRawParameterValue ("size")->load();
@@ -184,7 +198,16 @@ void DelayAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
                 sum += delayed;
             }
 
-            channelData[i] = inputSample * (1.0f - wet) + wet * sum * combGain;
+            auto out = sum * combGain;
+            for (auto& ap : allpasses)
+            {
+                auto delayed = ap.popSample ((int) channel);
+                auto v = out + allpassGain * delayed;
+                ap.pushSample ((int) channel, v);
+                out = delayed - allpassGain * v;
+            }
+
+            channelData[i] = inputSample * (1.0f - wet) + wet * out;
         }
     }
 }
